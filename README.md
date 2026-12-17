@@ -36,6 +36,7 @@ Keep http://localhost:4747 open. Set the `PORT` environment variable to use a di
 - **Clicking a row** brings up the window whose workspace contains the session's folder. It can't select the exact terminal tab. Windows normally stops background programs from taking focus; `focus.ps1` handles that when you click.
 - **Times:** waiting rows show how long since the session stopped. Working rows show a live running time. Finished rows also show how long the turn ran; for Claude Code, that needs whoswaiting to have been running during the turn.
 - **Sorting:** use "Sort by", or drag rows to set your own order. Rows stay within their section.
+- **Colors:** click the dot on a row to give that session a color. The browser remembers it.
 - **Dismiss** hides a session until its state next changes.
 - **Antigravity approvals:** it has no "needs approval" event, so a tool that hasn't returned after 60 seconds is listed as "may need approval". A long-running command looks the same.
 - **Closed sessions** disappear when their process exits. Codex's `SessionEnd` is ignored on purpose, because it also fires after 30 idle minutes with the terminal still open.

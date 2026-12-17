@@ -19,6 +19,17 @@
   li { display: flex; align-items: center; }
   .grip { align-self: stretch; display: flex; align-items: center; padding-left: 10px; color: var(--dim); opacity: .35; cursor: grab; user-select: none; }
   li:hover .grip { opacity: 1; }
+  .dot { align-self: stretch; padding: 0 4px 0 8px; display: flex; align-items: center; }
+  .dot i, #colors i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--dim); flex: none; }
+  .colored .dot i, #colors .swatch i { background: var(--c); border-color: var(--c); }
+  .colored { background: color-mix(in srgb, var(--c) 14%, var(--card)); }
+  li.colored:hover { background: color-mix(in srgb, var(--c) 22%, var(--card)); }
+  #colors { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 130px; color: var(--text); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0003; }
+  #colors button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 10px; border-radius: 5px; font-size: 13px; }
+  #colors button:hover { background: var(--bg); }
+  #colors [aria-checked=true] { font-weight: 600; }
+  #colors [aria-checked=true]::after { content: "\2713"; margin-left: auto; }
   .dragging { opacity: .4; }
   .before { box-shadow: inset 0 3px var(--wait); }
   .after { box-shadow: inset 0 -3px var(--wait); }
@@ -57,6 +68,7 @@
   <button id="notify" hidden>Turn on notifications</button></div></header>
 <p id="offline" role="status" hidden>Lost connection to Who's Waiting. Run start.cmd again; this page will reconnect.</p>
 <main id="main"></main>
+<div id="colors" popover role="menu" aria-label="Row color"></div>
 <script>
 const TOOLS = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' };
 const needsYou = (s) => !s.dismissed && (s.status === 'waiting' || s.status === 'check');
@@ -99,11 +111,43 @@ function row(s) {
     el('span', { className: 'where' }, el('b', { textContent: s.name }), el('small', { textContent: TOOLS[s.tool] })),
     el('span', { className: 'what' }, el('span', { textContent: s.title || 'Untitled session' }), el('small', { textContent: note })),
     time);
-  const li = el('li', { className: s.status }, el('span', { className: 'grip', title: 'Drag to reorder', textContent: '⠿' }), open);
+  const dot = el('button', { className: 'dot', title: 'Choose a color', onclick: () => openColors(s.key, dot) }, el('i'));
+  dot.setAttribute('aria-label', `Choose a color for ${s.title || s.name}`);
+  const li = el('li', { className: s.status }, el('span', { className: 'grip', title: 'Drag to reorder', textContent: '⠿' }), dot, open);
+  const color = COLORS[colorOf[s.key]];
+  if (color) { li.classList.add('colored'); li.style.setProperty('--c', color); }
   makeDraggable(li, s.key);
   if (s.dismissed) li.append(el('button', { className: 'side', textContent: 'Restore', onclick: () => act('restore', s.key) }));
   else if (needsYou(s)) li.append(el('button', { className: 'side', textContent: 'Dismiss', onclick: () => act('dismiss', s.key) }));
   return li;
+}
+
+const COLORS = { Red: '#e5484d', Orange: '#f08c2e', Yellow: '#e0b400', Green: '#37a667', Teal: '#1ba3a3', Blue: '#3b82f6', Purple: '#8b5cf6', Pink: '#e256a0' };
+let colorOf = {};
+try { colorOf = JSON.parse(localStorage.getItem('colors')) || {}; } catch {}
+
+function setColor(key, name) {
+  delete colorOf[key]; // re-adding puts it last, so the cap below drops the oldest
+  if (name) colorOf[key] = name;
+  colorOf = Object.fromEntries(Object.entries(colorOf).slice(-300));
+  localStorage.setItem('colors', JSON.stringify(colorOf));
+  render();
+}
+
+// One shared menu outside the list, so live updates don't close it.
+function openColors(key, button) {
+  colors.replaceChildren(...['', ...Object.keys(COLORS)].map((name) => {
+    const item = el('button', { className: name && 'swatch', onclick: () => { colors.hidePopover(); setColor(key, name); } }, el('i'), name || 'No color');
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', (colorOf[key] || '') === name);
+    if (name) item.style.setProperty('--c', COLORS[name]);
+    return item;
+  }));
+  const at = button.getBoundingClientRect();
+  colors.showPopover();
+  colors.style.left = `${at.left}px`;
+  colors.style.top = `${Math.max(8, Math.min(at.bottom - 12, innerHeight - colors.offsetHeight - 8))}px`;
+  colors.querySelector('[aria-checked=true]')?.focus();
 }
 
 // Dragging: rows move within their own section, since status decides the section.
@@ -173,7 +217,7 @@ events.onmessage = (e) => { offline.hidden = true; sessions = JSON.parse(e.data)
 events.onerror = () => { offline.hidden = false; };
 setInterval(() => document.querySelectorAll('.age').forEach((n) => (n.textContent = clock(n))), 1000);
 
-const { head, main, notify, offline, sort } = Object.fromEntries(['head', 'main', 'notify', 'offline', 'sort'].map((id) => [id, document.getElementById(id)]));
+const { head, main, notify, offline, sort, colors } = Object.fromEntries(['head', 'main', 'notify', 'offline', 'sort', 'colors'].map((id) => [id, document.getElementById(id)]));
 const saved = localStorage.getItem('sort');
 if (Object.hasOwn(SORTS, saved)) sort.value = saved;
 sort.onchange = () => { localStorage.setItem('sort', sort.value); render(); };

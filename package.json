@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
+    "mock": "node docs/make-mock.js",
     "install-hooks": "node install-hooks.js",
     "uninstall-hooks": "node install-hooks.js --remove"
   }

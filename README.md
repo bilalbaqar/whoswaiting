@@ -2,6 +2,11 @@
 
 See which of your Claude Code, Codex and Antigravity sessions are waiting on you, across every VS Code window.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img alt="The whoswaiting page: four sessions waiting on you, three working, with waiting times and row colors" src="docs/screenshot-light.png">
+</picture>
+
 If you run several coding agents at once, it's easy to forget that one stopped an hour ago to ask you something. This is one local page that lists every session, what it's working on, and how long it has been waiting. Click a row to bring up its VS Code window.
 
 **Windows only.** It uses Windows tools to find running sessions and switch windows. Needs [Node.js](https://nodejs.org) 18 or later, and has no other dependencies. Everything stays on your computer.
@@ -47,7 +52,7 @@ Keep http://localhost:4747 open. Set the `PORT` environment variable to use a di
 
 ## Development
 
-`npm test`
+`npm test` runs the tests. `npm run mock` rebuilds `docs/mock.html`, the page with made-up sessions that the screenshots above come from. Open it in a browser to try the page without running any agents.
 
 A VS Code extension could focus the exact terminal, but each window only sees its own terminals. Watching for silent output mistakes long, quiet tasks for waiting. Asking the agents themselves avoids both.
 

@@ -16,7 +16,7 @@ function mock() {
     row('6', 'mobile-app', 'codex', 'Upgrade the push notification library', 'working', '', 2.3),
     row('7', 'infra', 'agy', 'Move staging to the new cluster', 'working', '', 0.7),
   ];
-  const store = { colors: JSON.stringify({ 1: 'Blue', 3: 'Blue', 2: 'Purple', 6: 'Purple', 4: 'Green' }) };
+  const store = { colors: JSON.stringify({ 1: 'Blue', 3: 'Blue', 2: 'Purple', 6: 'Purple', 4: 'Green' }), notes: JSON.stringify({ 2: 'Check the sync conflict case before merging.' }) };
   Object.defineProperty(window, 'localStorage', { value: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
   let source;
   const send = () => source.onmessage({ data: JSON.stringify(sessions) });

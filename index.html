@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who's Waiting</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark;
+    --bg: light-dark(#f6f7f8, #16191d); --card: light-dark(#fff, #1e2227); --line: light-dark(#dfe3e7, #30363d);
+    --text: light-dark(#1b2026, #e8ebee); --dim: light-dark(#5d6771, #98a2ad); --wait: light-dark(#b04a00, #ffa657);
+    --work: light-dark(#1a7f4b, #56c98a); }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 860px; padding: 28px 20px; background: var(--bg); color: var(--text);
+    font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; }
+  h2 { font-size: 14px; font-weight: 600; color: var(--dim); margin: 26px 0 8px; }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  li { display: flex; align-items: center; }
+  .grip { align-self: stretch; display: flex; align-items: center; padding-left: 10px; color: var(--dim); opacity: .35; cursor: grab; user-select: none; }
+  li:hover .grip { opacity: 1; }
+  .dragging { opacity: .4; }
+  .before { box-shadow: inset 0 3px var(--wait); }
+  .after { box-shadow: inset 0 -3px var(--wait); }
+  li + li { border-top: 1px solid var(--line); }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--wait); outline-offset: -2px; }
+  .row { flex: 1; min-width: 0; display: grid; grid-template-columns: 150px 1fr 76px; gap: 14px; align-items: center;
+    text-align: left; padding: 12px 4px 12px 10px; }
+  .silent .age { color: var(--dim); font-weight: 400; }
+  .working .row, .silent .row { padding-right: 16px; }
+  li:hover { background: light-dark(#f0f3f5, #262b31); }
+  .where b, .what span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .where b { font-weight: 600; }
+  small { color: var(--dim); font-size: 13px; }
+  .what { min-width: 0; }
+  .age { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .waiting .age, .check .age { color: var(--wait); }
+  .working .age { color: var(--work); font-weight: 400; }
+  .side { color: var(--dim); font-size: 13px; padding: 12px 16px 12px 10px; }
+  .side:hover { color: var(--text); text-decoration: underline; }
+  .tools { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--dim); }
+  select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+  #notify { color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; font-size: 13px; background: var(--card); }
+  #offline { color: var(--wait); }
+  .empty { color: var(--dim); margin: 0; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr 70px; } .what { grid-row: 2; grid-column: 1 / -1; } }
+</style>
+<header><h1 id="head">Who's Waiting</h1><div class="tools">
+  <label>Sort by <select id="sort">
+    <option value="longest">Longest time</option>
+    <option value="newest">Most recent</option>
+    <option value="workspace">Workspace</option>
+    <option value="tool">Tool</option>
+    <option value="custom">My order</option>
+  </select></label>
+  <button id="notify" hidden>Turn on notifications</button></div></header>
+<p id="offline" role="status" hidden>Lost connection to Who's Waiting. Run start.cmd again; this page will reconnect.</p>
+<main id="main"></main>
+<script>
+const TOOLS = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' };
+const needsYou = (s) => !s.dismissed && (s.status === 'waiting' || s.status === 'check');
+const started = (s) => (s.status === 'working' ? s.turnStart : s.since);
+const longest = (a, b) => started(a) - started(b);
+let order = [];
+try { order = JSON.parse(localStorage.getItem('order')) || []; } catch {}
+const place = (s) => (order.includes(s.key) ? order.indexOf(s.key) : order.length);
+const SORTS = {
+  longest,
+  newest: (a, b) => longest(b, a),
+  workspace: (a, b) => a.name.localeCompare(b.name) || longest(a, b),
+  custom: (a, b) => place(a) - place(b) || longest(a, b), // sessions never placed go last
+  tool: (a, b) => TOOLS[a.tool].localeCompare(TOOLS[b.tool]) || longest(a, b),
+};
+let sessions = [], known = null;
+
+function el(tag, props = {}, ...kids) { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; }
+function age(since) {
+  const m = Math.max(0, Math.floor((Date.now() - since) / 60000));
+  if (m < 1) return 'now';
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.floor(m / 60)}h ${m % 60}m`;
+  return `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h`;
+}
+function duration(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60);
+  if (m < 1) return `${s}s`;
+  return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+const clock = (n) => (n.dataset.running ? duration(Date.now() - n.dataset.running) : age(+n.dataset.since));
+const act = (name, key) => fetch(`/${name}?key=${encodeURIComponent(key)}`, { method: 'POST' });
+
+function row(s) {
+  const time = el('span', { className: 'age', title: { working: 'Running for', silent: 'Open for' }[s.status] || 'Waiting for' });
+  if (s.status === 'working') time.dataset.running = s.turnStart; else time.dataset.since = s.since;
+  time.textContent = clock(time);
+  const note = s.status === 'working' ? 'running' : s.reason + (s.ran >= 1000 && s.reason.startsWith('finished') ? `, ran for ${duration(s.ran)}` : '');
+  const open = el('button', { className: 'row', title: `Open in VS Code: ${s.cwd}`, onclick: () => act('open', s.key) },
+    el('span', { className: 'where' }, el('b', { textContent: s.name }), el('small', { textContent: TOOLS[s.tool] })),
+    el('span', { className: 'what' }, el('span', { textContent: s.title || 'Untitled session' }), el('small', { textContent: note })),
+    time);
+  const li = el('li', { className: s.status }, el('span', { className: 'grip', title: 'Drag to reorder', textContent: '⠿' }), open);
+  makeDraggable(li, s.key);
+  if (s.dismissed) li.append(el('button', { className: 'side', textContent: 'Restore', onclick: () => act('restore', s.key) }));
+  else if (needsYou(s)) li.append(el('button', { className: 'side', textContent: 'Dismiss', onclick: () => act('dismiss', s.key) }));
+  return li;
+}
+
+// Dragging: rows move within their own section, since status decides the section.
+let dragged = null;
+const isAfter = (li, e) => { const r = li.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+const clearMarks = () => document.querySelectorAll('.before, .after').forEach((n) => n.classList.remove('before', 'after'));
+
+function makeDraggable(li, key) {
+  li.draggable = true;
+  li.ondragstart = (e) => {
+    dragged = { li, key };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', '');
+    li.classList.add('dragging');
+  };
+  li.ondragover = (e) => {
+    if (!dragged || dragged.li.parentNode !== li.parentNode) return;
+    e.preventDefault();
+    clearMarks();
+    if (dragged.li !== li) li.classList.add(isAfter(li, e) ? 'after' : 'before');
+  };
+  li.ondrop = (e) => {
+    e.preventDefault();
+    if (dragged && dragged.key !== key) move(dragged.key, key, isAfter(li, e));
+  };
+  li.ondragend = () => { dragged = null; render(); }; // also shows updates held back during the drag
+}
+
+function move(key, target, after) {
+  const shown = sessions.map((s) => s.key);
+  // Keep the places of closed sessions, so a resumed one returns to its spot.
+  const next = sort.value === 'custom' ? [...order, ...shown.filter((k) => !order.includes(k))] : shown;
+  next.splice(next.indexOf(key), 1);
+  next.splice(next.indexOf(target) + (after ? 1 : 0), 0, key);
+  order = next.slice(-300);
+  localStorage.setItem('order', JSON.stringify(order));
+  sort.value = 'custom';
+  localStorage.setItem('sort', 'custom');
+}
+
+function render() {
+  if (dragged) return;
+  sessions.sort(SORTS[sort.value]);
+  const waiting = sessions.filter(needsYou);
+  const groups = [['Waiting on you', waiting],
+    ['Working', sessions.filter((s) => !s.dismissed && s.status === 'working')],
+    ['Open, but not reporting', sessions.filter((s) => s.status === 'silent')],
+    ['Dismissed until active again', sessions.filter((s) => s.dismissed)]];
+  head.textContent = waiting.length ? `${waiting.length} waiting on you` : 'Nothing waiting on you';
+  document.title = waiting.length ? `(${waiting.length}) Who's Waiting` : "Who's Waiting";
+  main.replaceChildren(...groups.filter(([, l]) => l.length).map(([name, list]) =>
+    el('section', {}, el('h2', { textContent: name }), el('ul', {}, ...list.map(row)))));
+  if (!sessions.length) main.append(el('p', { className: 'empty', textContent: 'No open sessions. They appear here once you send a prompt in Claude Code, Codex or Antigravity.' }));
+}
+
+function announce() {
+  const now = new Map(sessions.filter(needsYou).map((s) => [`${s.key}@${s.since}`, s]));
+  if (known && 'Notification' in window && Notification.permission === 'granted') for (const [k, s] of now) if (!known.has(k)) {
+    const n = new Notification(`${s.name}: ${TOOLS[s.tool]} is waiting`, { body: s.title || s.reason, tag: s.key });
+    n.onclick = () => { act('open', s.key); n.close(); };
+  }
+  known = now;
+}
+
+const events = new EventSource('/events');
+events.onmessage = (e) => { offline.hidden = true; sessions = JSON.parse(e.data); render(); announce(); };
+events.onerror = () => { offline.hidden = false; };
+setInterval(() => document.querySelectorAll('.age').forEach((n) => (n.textContent = clock(n))), 1000);
+
+const { head, main, notify, offline, sort } = Object.fromEntries(['head', 'main', 'notify', 'offline', 'sort'].map((id) => [id, document.getElementById(id)]));
+const saved = localStorage.getItem('sort');
+if (Object.hasOwn(SORTS, saved)) sort.value = saved;
+sort.onchange = () => { localStorage.setItem('sort', sort.value); render(); };
+if ('Notification' in window && Notification.permission === 'default') {
+  notify.hidden = false;
+  notify.onclick = async () => { await Notification.requestPermission(); notify.hidden = true; };
+}
+</script>
+</html>

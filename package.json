@@ -1,0 +1,15 @@
+{
+  "name": "whoswaiting",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "os": ["win32"],
+  "engines": { "node": ">=18" },
+  "description": "One local page showing which Claude Code, Codex and Antigravity sessions are waiting on you",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "install-hooks": "node install-hooks.js",
+    "uninstall-hooks": "node install-hooks.js --remove"
+  }
+}
